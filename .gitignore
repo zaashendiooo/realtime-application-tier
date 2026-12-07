@@ -1,0 +1,20 @@
+# Environment & logs
+.env
+*.log
+
+# Temporary bulk CSV exports
+database/*.csv
+database/*.tmp
+
+# IDE & OS metadata
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Dependencies
+vendor/
+
+# Keep collaboration placeholders
+!.gitkeep
