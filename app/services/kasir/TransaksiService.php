@@ -399,7 +399,10 @@ class TransaksiService
             throw $e;
         }
 
-        return $this->getByIdOrKode($txId);
+        $updated = $this->getByIdOrKode($txId);
+        RealtimeNotifier::notify('TRANSAKSI_DIPERBARUI', $updated);
+
+        return $updated;
     }
 
     /**
@@ -444,12 +447,18 @@ class TransaksiService
             throw $e;
         }
 
-        return [
+        $kodeTransaksi = (string) $existing['kode_transaksi'];
+        $deleted = [
             'id' => $txId,
-            'kodeTransaksi' => (string) $existing['kode_transaksi'],
-            'kode_transaksi' => (string) $existing['kode_transaksi'],
+            'kodeTransaksi' => $kodeTransaksi,
+            'kode_transaksi' => $kodeTransaksi,
+            'noNota' => $kodeTransaksi,
             'deleted' => true,
         ];
+
+        RealtimeNotifier::notify('TRANSAKSI_DIHAPUS', $deleted);
+
+        return $deleted;
     }
 
     /**

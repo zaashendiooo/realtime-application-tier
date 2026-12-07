@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 /**
  * Pengirim notifikasi event realtime ke server WebSocket eksternal (HTTP POST hook).
- * Nonaktif secara default selama Config::$WS_NOTIFY_ENABLED bernilai false.
  */
 class RealtimeNotifier
 {
@@ -18,9 +17,12 @@ class RealtimeNotifier
             return false;
         }
 
+        $tz = new \DateTimeZone('Asia/Jakarta');
+        $timestamp = (new \DateTimeImmutable('now', $tz))->format('c');
+
         $payload = json_encode([
             'event' => $event,
-            'timestamp' => date('c'),
+            'timestamp' => $timestamp,
             'data' => $data,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
@@ -28,19 +30,86 @@ class RealtimeNotifier
             return false;
         }
 
+        foreach (self::buildCandidateUrls(Config::$WS_NOTIFY_URL) as $targetUrl) {
+            if (self::postJson($targetUrl, $payload)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function buildCandidateUrls(string $primaryUrl): array
+    {
+        $urls = [$primaryUrl];
+        if (stripos($primaryUrl, '://localhost') !== false) {
+            $ipv4Fallback = str_ireplace('://localhost', '://127.0.0.1', $primaryUrl);
+            if ($ipv4Fallback !== $primaryUrl) {
+                $urls[] = $ipv4Fallback;
+            }
+        }
+
+        return $urls;
+    }
+
+    private static function postJson(string $url, string $payload): bool
+    {
+        $timeoutMs = max(800, (int) round(Config::$WS_NOTIFY_TIMEOUT * 1000));
+
+        if (function_exists('curl_init')) {
+            try {
+                $ch = curl_init($url);
+                if ($ch !== false) {
+                    curl_setopt_array($ch, [
+                        CURLOPT_POST => true,
+                        CURLOPT_POSTFIELDS => $payload,
+                        CURLOPT_HTTPHEADER => [
+                            'Content-Type: application/json',
+                            'Accept: application/json',
+                        ],
+                        CURLOPT_RETURNTRANSFER => true,
+                        CURLOPT_CONNECTTIMEOUT_MS => 500,
+                        CURLOPT_TIMEOUT_MS => $timeoutMs,
+                    ]);
+                    $response = curl_exec($ch);
+                    $statusCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                    curl_close($ch);
+
+                    if ($response !== false && $statusCode >= 200 && $statusCode < 300) {
+                        return true;
+                    }
+                    return false;
+                }
+            } catch (\Throwable) {
+                // Fallback ke stream context bila curl gagal diinisialisasi
+            }
+        }
+
         $context = stream_context_create([
             'http' => [
                 'method' => 'POST',
                 'header' => "Content-Type: application/json\r\nAccept: application/json\r\n",
                 'content' => $payload,
-                'timeout' => Config::$WS_NOTIFY_TIMEOUT,
+                'timeout' => max(0.8, Config::$WS_NOTIFY_TIMEOUT),
                 'ignore_errors' => true,
             ],
         ]);
 
         try {
-            $result = @file_get_contents(Config::$WS_NOTIFY_URL, false, $context);
-            return $result !== false;
+            $result = @file_get_contents($url, false, $context);
+            if ($result === false) {
+                return false;
+            }
+            if (isset($http_response_header) && is_array($http_response_header) && isset($http_response_header[0])) {
+                if (preg_match('/\s(\d{3})\s/', $http_response_header[0], $matches) === 1) {
+                    $code = (int) $matches[1];
+                    return $code >= 200 && $code < 300;
+                }
+            }
+            return true;
         } catch (\Throwable) {
             return false;
         }

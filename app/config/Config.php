@@ -18,7 +18,7 @@ class Config
     public static string $DB_PASS = '';
     public static string $DB_CHARSET = 'utf8mb4';
 
-    public static bool $WS_NOTIFY_ENABLED = false;
+    public static bool $WS_NOTIFY_ENABLED = true;
     public static string $WS_NOTIFY_URL = 'http://localhost:3000/notify';
     public static float $WS_NOTIFY_TIMEOUT = 1.0;
 
