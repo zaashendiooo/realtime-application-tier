@@ -139,10 +139,9 @@ class TransaksiService
         $metodeRow = $this->resolveActiveMetode($payload);
         $userId = $this->resolveUserId($payload);
 
-        $namaPelanggan = trim((string) ($payload['namaPelanggan'] ?? ($payload['nama_pelanggan'] ?? 'Pelanggan Umum')));
-        if ($namaPelanggan === '') {
-            $namaPelanggan = 'Pelanggan Umum';
-        }
+        $namaPelanggan = $this->normalizeNamaPelanggan(
+            $payload['namaPelanggan'] ?? ($payload['nama_pelanggan'] ?? null)
+        );
 
         $catatanRaw = $payload['catatan'] ?? null;
         $catatan = ($catatanRaw !== null && trim((string) $catatanRaw) !== '') ? trim((string) $catatanRaw) : null;
@@ -278,9 +277,9 @@ class TransaksiService
             throw new \InvalidArgumentException('Metode pembayaran tidak ditemukan.', 422);
         }
 
-        $namaPelanggan = array_key_exists('namaPelanggan', $payload) || array_key_exists('nama_pelanggan', $payload)
-            ? (trim((string) ($payload['namaPelanggan'] ?? $payload['nama_pelanggan'])) ?: 'Pelanggan Umum')
-            : (string) $existing['nama_pelanggan'];
+        $namaPelanggan = (array_key_exists('namaPelanggan', $payload) || array_key_exists('nama_pelanggan', $payload))
+            ? $this->normalizeNamaPelanggan($payload['namaPelanggan'] ?? $payload['nama_pelanggan'])
+            : $this->normalizeNamaPelanggan($existing['nama_pelanggan'] ?? null);
 
         if (array_key_exists('catatan', $payload)) {
             $catatanVal = $payload['catatan'];
@@ -619,6 +618,19 @@ class TransaksiService
     }
 
     /**
+     * Menormalisasi nama pelanggan (default 'Pelanggan Umum', maksimal 100 karakter sesuai skema DB).
+     */
+    private function normalizeNamaPelanggan(mixed $raw): string
+    {
+        $val = trim((string) ($raw ?? ''));
+        if ($val === '') {
+            return 'Pelanggan Umum';
+        }
+
+        return function_exists('mb_substr') ? mb_substr($val, 0, 100) : substr($val, 0, 100);
+    }
+
+    /**
      * Menormalisasi status pesanan agar konsisten dengan label UI Java Swing & DB.
      */
     private function normalizeStatus(string $rawStatus): string
@@ -856,6 +868,7 @@ class TransaksiService
         $kembalian = (int) round((float) $row['kembalian']);
         $namaKasir = $row['nama_kasir'] !== null ? (string) $row['nama_kasir'] : 'Kasir';
         $namaMetode = (string) $row['nama_metode'];
+        $namaPelanggan = $this->normalizeNamaPelanggan($row['nama_pelanggan'] ?? null);
 
         return [
             'id' => (int) $row['id'],
@@ -872,8 +885,8 @@ class TransaksiService
             'metodePembayaran' => $namaMetode,
             'metode_pembayaran' => $namaMetode,
             'namaMetode' => $namaMetode,
-            'namaPelanggan' => (string) $row['nama_pelanggan'],
-            'nama_pelanggan' => (string) $row['nama_pelanggan'],
+            'namaPelanggan' => $namaPelanggan,
+            'nama_pelanggan' => $namaPelanggan,
             'totalItem' => (int) $row['total_item'],
             'total_item' => (int) $row['total_item'],
             'subtotal' => $totalHarga,

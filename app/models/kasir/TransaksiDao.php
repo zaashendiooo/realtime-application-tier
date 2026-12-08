@@ -237,9 +237,9 @@ class TransaksiDao extends Model
         if (!empty($filters['no_nota'])) {
             $noNota = trim((string) $filters['no_nota']);
             $conditions[] = 't.kode_transaksi LIKE :no_nota';
-            $params[':no_nota'] = str_starts_with(strtoupper($noNota), 'TRX')
-                ? $noNota . '%'
-                : '%' . $noNota . '%';
+            $upperNota = strtoupper($noNota);
+            $isTrxPrefix = str_starts_with($upperNota, 'TRX') || str_starts_with('TRX-', $upperNota);
+            $params[':no_nota'] = $isTrxPrefix ? $noNota . '%' : '%' . $noNota . '%';
         }
 
         if (isset($filters['metode_pembayaran_id']) && (int) $filters['metode_pembayaran_id'] > 0) {
