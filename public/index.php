@@ -11,7 +11,7 @@ define('APP_PATH', ROOT_PATH . DIRECTORY_SEPARATOR . 'app');
 // Header CORS & JSON default untuk komunikasi Desktop Client Java Swing / HTTP Client
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, X-HTTP-Method-Override');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, X-HTTP-Method-Override, X-User-Role, X-User-Id');
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
     http_response_code(204);

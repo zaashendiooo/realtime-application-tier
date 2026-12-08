@@ -48,6 +48,10 @@ class App extends Controller
                         'POST /api/transaksi',
                         'PUT /api/transaksi/{id}',
                         'DELETE /api/transaksi/{id}',
+                        'GET /api/barista/antrean',
+                        'PUT /api/barista/antrean/{id}/status',
+                        'GET /api/barista/stok',
+                        'PUT /api/barista/stok/{id}',
                     ],
                 ], 'ComPOS Application-Tier API siap digunakan.');
                 return;
@@ -73,6 +77,12 @@ class App extends Controller
             }
 
             $this->error('Endpoint auth tidak ditemukan.', 404);
+            return;
+        }
+
+        // Endpoint khusus Modul Barista: /api/barista/antrean & /api/barista/stok
+        if (strtolower($segments[0]) === 'barista') {
+            $this->dispatchBarista($method, array_slice($segments, 1));
             return;
         }
 
@@ -254,6 +264,45 @@ class App extends Controller
         }
 
         $this->error("Method {$method} tidak diizinkan pada endpoint ini.", 405);
+    }
+
+    private function dispatchBarista(string $method, array $subSegments): void
+    {
+        $resource = strtolower($subSegments[0] ?? '');
+        $id = $subSegments[1] ?? null;
+        $subAction = isset($subSegments[2]) ? strtolower($subSegments[2]) : null;
+        $controller = new BaristaController();
+
+        if ($resource === 'antrean') {
+            if ($method === 'GET' && $id === null) {
+                $controller->antrean();
+                return;
+            }
+            if (in_array($method, ['PUT', 'POST', 'PATCH'], true)
+                && $id !== null
+                && ($subAction === 'status' || $subAction === null)
+            ) {
+                $controller->updateStatusPesanan($id);
+                return;
+            }
+            $this->error("Method {$method} tidak diizinkan pada endpoint barista/antrean.", 405);
+            return;
+        }
+
+        if ($resource === 'stok') {
+            if ($method === 'GET' && $id === null) {
+                $controller->stok();
+                return;
+            }
+            if (in_array($method, ['PUT', 'POST', 'PATCH'], true) && $id !== null && $subAction === null) {
+                $controller->updateStok($id);
+                return;
+            }
+            $this->error("Method {$method} tidak diizinkan pada endpoint barista/stok.", 405);
+            return;
+        }
+
+        $this->error('Endpoint barista tidak ditemukan.', 404);
     }
 
     /**

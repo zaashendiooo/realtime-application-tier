@@ -172,7 +172,7 @@ class TransaksiDao extends Model
             ':total_harga' => number_format((float) $data['total_harga'], 2, '.', ''),
             ':jumlah_bayar' => number_format((float) $data['jumlah_bayar'], 2, '.', ''),
             ':kembalian' => number_format((float) $data['kembalian'], 2, '.', ''),
-            ':status_pesanan' => (string) $data['status_pesanan'],
+            ':status_pesanan' => (string) ($data['status_pesanan'] ?? 'Menunggu'),
             ':catatan' => $data['catatan'],
             ':tanggal_transaksi' => (string) ($data['tanggal_transaksi'] ?? date('Y-m-d H:i:s')),
         ]);
@@ -206,7 +206,7 @@ class TransaksiDao extends Model
             ':total_harga' => number_format((float) $data['total_harga'], 2, '.', ''),
             ':jumlah_bayar' => number_format((float) $data['jumlah_bayar'], 2, '.', ''),
             ':kembalian' => number_format((float) $data['kembalian'], 2, '.', ''),
-            ':status_pesanan' => (string) $data['status_pesanan'],
+            ':status_pesanan' => (string) ($data['status_pesanan'] ?? 'Menunggu'),
             ':catatan' => $data['catatan'],
             ':id' => $id,
         ]);

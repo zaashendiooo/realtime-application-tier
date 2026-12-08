@@ -146,8 +146,10 @@ class TransaksiService
         $catatanRaw = $payload['catatan'] ?? null;
         $catatan = ($catatanRaw !== null && trim((string) $catatanRaw) !== '') ? trim((string) $catatanRaw) : null;
 
-        $rawStatus = (string) ($payload['statusPesanan'] ?? ($payload['status_pesanan'] ?? ($payload['status'] ?? 'Diproses')));
-        $statusPesanan = $this->normalizeStatus($rawStatus);
+        $rawStatus = trim((string) ($payload['statusPesanan'] ?? ($payload['status_pesanan'] ?? ($payload['status'] ?? ''))));
+        $statusPesanan = ($rawStatus === '' || strcasecmp($rawStatus, 'Diproses') === 0)
+            ? 'Menunggu'
+            : $this->normalizeStatus($rawStatus);
 
         $rawBayar = $payload['jumlahBayar']
             ?? $payload['jumlah_bayar']
@@ -858,6 +860,7 @@ class TransaksiService
                 'subtotal' => $subtotal,
                 'catatan' => $catatanItem,
                 'catatanItem' => $catatanItem,
+                'catatan_item' => $catatanItem,
             ];
         }, $details);
 
