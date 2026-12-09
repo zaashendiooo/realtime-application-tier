@@ -21,6 +21,7 @@ class ManagerUserService
         $clean = $this->validate($payload, null);
         $newId = $this->userDao->insert($clean);
         $created = $this->userDao->findById($newId);
+        RealtimeNotifier::notify('USER_UPDATED', ['action' => 'created', 'userId' => $newId]);
         return $this->mapDto($created ?? []);
     }
 
@@ -32,6 +33,7 @@ class ManagerUserService
         $clean = $this->validate($payload, $id);
         $this->userDao->update($id, $clean);
         $updated = $this->userDao->findById($id);
+        RealtimeNotifier::notify('USER_UPDATED', ['action' => 'updated', 'userId' => $id]);
         return $this->mapDto($updated ?? []);
     }
 
@@ -44,6 +46,7 @@ class ManagerUserService
             throw new \RuntimeException('Akun tidak dapat dihapus karena memiliki riwayat transaksi kasir.', 409);
         }
         $this->userDao->delete($id);
+        RealtimeNotifier::notify('USER_UPDATED', ['action' => 'deleted', 'userId' => $id]);
     }
 
     private function validate(array $payload, ?int $excludeId): array

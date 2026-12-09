@@ -81,10 +81,9 @@ class RealtimeNotifier
                     if ($response !== false && $statusCode >= 200 && $statusCode < 300) {
                         return true;
                     }
-                    return false;
                 }
             } catch (\Throwable) {
-                // Fallback ke stream context bila curl gagal diinisialisasi
+                // Lanjut ke fallback stream context bila cURL gagal
             }
         }
 
@@ -103,8 +102,11 @@ class RealtimeNotifier
             if ($result === false) {
                 return false;
             }
-            if (isset($http_response_header) && is_array($http_response_header) && isset($http_response_header[0])) {
-                if (preg_match('/\s(\d{3})\s/', $http_response_header[0], $matches) === 1) {
+            $headers = function_exists('http_get_last_response_headers')
+                ? http_get_last_response_headers()
+                : null;
+            if (is_array($headers) && isset($headers[0])) {
+                if (preg_match('/\s(\d{3})\s/', $headers[0], $matches) === 1) {
                     $code = (int) $matches[1];
                     return $code >= 200 && $code < 300;
                 }

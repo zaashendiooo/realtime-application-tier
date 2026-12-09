@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 class ManagerReportDao extends Model
@@ -60,17 +61,24 @@ class ManagerReportDao extends Model
 
     public function getLaporanHarian(string $startDate, string $endDate): array
     {
-        $sql = "SELECT DATE_FORMAT(t.tanggal_transaksi, '%Y-%m-%d') AS tanggal,
-                       COUNT(t.id) AS jumlah_transaksi, COALESCE(SUM(t.total_item), 0) AS total_item_terjual,
-                       COALESCE(SUM(CASE WHEN mp.nama_metode = 'Tunai' THEN t.total_harga ELSE 0 END), 0) AS total_tunai,
-                       COALESCE(SUM(CASE WHEN mp.nama_metode = 'QRIS' THEN t.total_harga ELSE 0 END), 0) AS total_qris,
-                       COALESCE(SUM(t.total_harga), 0) AS total_omzet
-                FROM transactions t
-                INNER JOIN metode_pembayaran mp ON mp.id = t.metode_pembayaran_id
-                WHERE DATE(t.tanggal_transaksi) BETWEEN :start AND :end AND t.status_pesanan != 'dibatalkan'
-                GROUP BY DATE(t.tanggal_transaksi)
-                ORDER BY tanggal DESC";
-        return $this->fetchAll($sql, [':start' => $startDate, ':end' => $endDate]);
+        $sql = "SELECT
+                DATE(t.tanggal_transaksi) AS tanggal,
+                COUNT(DISTINCT t.id) AS jumlah_transaksi,
+                COALESCE(SUM(t.total_item), 0) AS total_item_terjual,
+                COALESCE(SUM(CASE WHEN LOWER(mp.nama_metode) = 'tunai' THEN t.total_harga ELSE 0 END), 0) AS total_tunai,
+                COALESCE(SUM(CASE WHEN LOWER(mp.nama_metode) = 'qris' THEN t.total_harga ELSE 0 END), 0) AS total_qris,
+                COALESCE(SUM(t.total_harga), 0) AS total_omzet
+            FROM transactions t
+            INNER JOIN metode_pembayaran mp ON mp.id = t.metode_pembayaran_id
+            WHERE DATE(t.tanggal_transaksi) BETWEEN :start_date AND :end_date
+              AND LOWER(t.status_pesanan) <> 'batal'
+            GROUP BY DATE(t.tanggal_transaksi)
+            ORDER BY DATE(t.tanggal_transaksi) DESC";
+
+        return $this->fetchAll($sql, [
+            ':start_date' => $startDate,
+            ':end_date'   => $endDate,
+        ]);
     }
 
     public function getLaporanMenuTerlaris(string $startDate, string $endDate): array
