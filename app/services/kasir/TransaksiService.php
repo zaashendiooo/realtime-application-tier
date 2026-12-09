@@ -53,10 +53,16 @@ class TransaksiService
             max(1, (int) ($query['limit'] ?? ($query['pageSize'] ?? Config::$DEFAULT_PAGE_LIMIT)))
         );
 
-        $noNota = trim((string) ($query['no_nota'] ?? ($query['noNota'] ?? ($query['kode_transaksi'] ?? ''))));
+        $noNota = trim((string) (
+            $query['q']
+            ?? ($query['search']
+                ?? ($query['no_nota']
+                    ?? ($query['noNota']
+                        ?? ($query['kode_transaksi'] ?? ''))))
+        ));
         $metodeRaw = trim((string) ($query['metode'] ?? ($query['metodePembayaran'] ?? ($query['metode_pembayaran'] ?? ''))));
-        $dari = trim((string) ($query['dari'] ?? ($query['startDate'] ?? '')));
-        $sampai = trim((string) ($query['sampai'] ?? ($query['endDate'] ?? '')));
+        $dari = $this->normalizeDateFilterInput(trim((string) ($query['dari'] ?? ($query['startDate'] ?? ''))));
+        $sampai = $this->normalizeDateFilterInput(trim((string) ($query['sampai'] ?? ($query['endDate'] ?? ''))));
 
         if ($dari !== '' && !$this->isValidDateFilter($dari)) {
             throw new \InvalidArgumentException('Format parameter tanggal "dari" tidak valid (gunakan YYYY-MM-DD).', 422);
@@ -68,6 +74,7 @@ class TransaksiService
 
         $daoFilters = [
             'no_nota' => $noNota,
+            'search' => $noNota,
             'dari' => $dari,
             'sampai' => $sampai,
         ];
@@ -762,6 +769,20 @@ class TransaksiService
 
         $row = $this->metodeDao->findByNama($metode);
         return $row !== null ? (int) $row['id'] : null;
+    }
+
+    /**
+     * Mengubah dd/MM/yyyy menjadi YYYY-MM-DD bila dikirim dalam format tampilan Indonesia.
+     */
+    private function normalizeDateFilterInput(string $raw): string
+    {
+        if (preg_match('/^(\d{2})\/(\d{2})\/(\d{4})$/', $raw, $m) === 1) {
+            $dt = \DateTimeImmutable::createFromFormat('d/m/Y', $raw);
+            if ($dt !== false && $dt->format('d/m/Y') === $raw) {
+                return $dt->format('Y-m-d');
+            }
+        }
+        return $raw;
     }
 
     /**

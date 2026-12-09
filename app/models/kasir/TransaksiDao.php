@@ -234,12 +234,15 @@ class TransaksiDao extends Model
         $conditions = [];
         $params = [];
 
-        if (!empty($filters['no_nota'])) {
-            $noNota = trim((string) $filters['no_nota']);
-            $conditions[] = 't.kode_transaksi LIKE :no_nota';
-            $upperNota = strtoupper($noNota);
-            $isTrxPrefix = str_starts_with($upperNota, 'TRX') || str_starts_with('TRX-', $upperNota);
-            $params[':no_nota'] = $isTrxPrefix ? $noNota . '%' : '%' . $noNota . '%';
+        $rawSearch = (string) ($filters['search'] ?? ($filters['no_nota'] ?? ''));
+        $kw = trim(ltrim(trim($rawSearch), '#'));
+        if ($kw !== '') {
+            $conditions[] = '(t.kode_transaksi LIKE :search_nota OR t.nama_pelanggan LIKE :search_customer)';
+            $upperKw = strtoupper($kw);
+            $params[':search_nota'] = str_starts_with($upperKw, 'TRX')
+                ? $kw . '%'
+                : '%' . $kw . '%';
+            $params[':search_customer'] = '%' . $kw . '%';
         }
 
         if (isset($filters['metode_pembayaran_id']) && (int) $filters['metode_pembayaran_id'] > 0) {
