@@ -1,48 +1,76 @@
 <?php
 declare(strict_types=1);
 
-class ManagerReportDao extends Model
+class ManagerReportDao extends BaseManagerDao implements IManagerDashboardRepository, IManagerReportRepository
 {
+    public function getTodayKpiSummary(): array
+    {
+        $sql = "SELECT
+                    COALESCE(SUM(total_harga), 0) AS omzet_hari_ini,
+                    COUNT(*) AS trx_hari_ini,
+                    COALESCE(AVG(total_harga), 0) AS rata_rata_order_hari_ini
+                FROM transactions
+                WHERE DATE(tanggal_transaksi) = CURDATE()
+                  AND status_pesanan != :status_batal";
+
+        return $this->fetchOne($sql, [':status_batal' => self::STATUS_DIBATALKAN]) ?? [];
+    }
+
+    public function getTodayTopMenu(): ?array
+    {
+        $sql = "SELECT
+                    td.nama_menu_snapshot,
+                    COALESCE(SUM(td.qty), 0) AS total_qty
+                FROM transaction_details td
+                INNER JOIN transactions t ON t.id = td.transaction_id
+                WHERE DATE(t.tanggal_transaksi) = CURDATE()
+                  AND t.status_pesanan != :status_batal
+                GROUP BY td.nama_menu_snapshot
+                ORDER BY total_qty DESC, td.nama_menu_snapshot ASC
+                LIMIT 1";
+
+        return $this->fetchOne($sql, [':status_batal' => self::STATUS_DIBATALKAN]);
+    }
+
+    public function getLast7DaysSales(): array
+    {
+        $sql = "SELECT
+                    DATE(tanggal_transaksi) AS tanggal,
+                    COUNT(*) AS jumlah_transaksi,
+                    COALESCE(SUM(total_harga), 0) AS omzet
+                FROM transactions
+                WHERE DATE(tanggal_transaksi) >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+                  AND DATE(tanggal_transaksi) <= CURDATE()
+                  AND status_pesanan != :status_batal
+                GROUP BY DATE(tanggal_transaksi)
+                ORDER BY tanggal ASC";
+
+        return $this->fetchAll($sql, [':status_batal' => self::STATUS_DIBATALKAN]);
+    }
+
+    public function getRecentTransactions(int $limit = 8): array
+    {
+        $safeLimit = $this->sanitizeLimit($limit);
+
+        $sql = "SELECT t.kode_transaksi, t.nama_pelanggan, t.total_item, t.total_harga,
+                       t.status_pesanan, t.tanggal_transaksi, mp.nama_metode, u.nama_lengkap AS nama_kasir
+                FROM transactions t
+                INNER JOIN metode_pembayaran mp ON mp.id = t.metode_pembayaran_id
+                INNER JOIN users u ON u.id = t.user_id
+                ORDER BY t.tanggal_transaksi DESC, t.id DESC
+                LIMIT {$safeLimit}";
+
+        return $this->fetchAll($sql);
+    }
+
     public function getDashboardSummary(): array
     {
-        $summary = $this->fetchOne(
-            "SELECT
-                COALESCE(SUM(CASE WHEN DATE(tanggal_transaksi) = CURDATE() AND status_pesanan != 'dibatalkan' THEN total_harga ELSE 0 END), 0) AS omzet_hari_ini,
-                COALESCE(COUNT(CASE WHEN DATE(tanggal_transaksi) = CURDATE() AND status_pesanan != 'dibatalkan' THEN 1 END), 0) AS trx_hari_ini,
-                COALESCE(SUM(CASE WHEN status_pesanan != 'dibatalkan' THEN total_harga ELSE 0 END), 0) AS total_omzet_keseluruhan,
-                COALESCE(COUNT(CASE WHEN status_pesanan != 'dibatalkan' THEN 1 END), 0) AS total_trx_keseluruhan
-             FROM transactions"
-        );
-
-        $topMenu = $this->fetchOne(
-            "SELECT td.nama_menu_snapshot, SUM(td.qty) AS total_qty
-             FROM transaction_details td
-             INNER JOIN transactions t ON t.id = td.transaction_id
-             WHERE t.status_pesanan != 'dibatalkan'
-             GROUP BY td.nama_menu_snapshot
-             ORDER BY total_qty DESC
-             LIMIT 1"
-        );
-
-        $hourly = $this->fetchAll(
-            "SELECT HOUR(tanggal_transaksi) AS jam, COUNT(*) AS jumlah_transaksi, COALESCE(SUM(total_harga), 0) AS omzet
-             FROM transactions
-             WHERE status_pesanan != 'dibatalkan'
-             GROUP BY HOUR(tanggal_transaksi)
-             ORDER BY jam ASC"
-        );
-
-        $recent = $this->fetchAll(
-            "SELECT t.kode_transaksi, t.nama_pelanggan, t.total_item, t.total_harga,
-                    t.status_pesanan, t.tanggal_transaksi, mp.nama_metode, u.nama_lengkap AS nama_kasir
-             FROM transactions t
-             INNER JOIN metode_pembayaran mp ON mp.id = t.metode_pembayaran_id
-             INNER JOIN users u ON u.id = t.user_id
-             ORDER BY t.tanggal_transaksi DESC, t.id DESC
-             LIMIT 8"
-        );
-
-        return ['summary' => $summary ?: [], 'topMenu' => $topMenu, 'hourly' => $hourly, 'recent' => $recent];
+        return [
+            'summary' => $this->getTodayKpiSummary(),
+            'topMenu' => $this->getTodayTopMenu(),
+            'daily' => $this->getLast7DaysSales(),
+            'recent' => $this->getRecentTransactions(8),
+        ];
     }
 
     public function getLaporanTransaksi(string $startDate, string $endDate): array
@@ -60,7 +88,7 @@ class ManagerReportDao extends Model
 
     public function getLaporanHarian(string $startDate, string $endDate): array
     {
-        $sql = "SELECT DATE_FORMAT(t.tanggal_transaksi, '%Y-%m-%d') AS tanggal,
+        $sql = "SELECT DATE(t.tanggal_transaksi) AS tanggal,
                        COUNT(t.id) AS jumlah_transaksi, COALESCE(SUM(t.total_item), 0) AS total_item_terjual,
                        COALESCE(SUM(CASE WHEN mp.nama_metode = 'Tunai' THEN t.total_harga ELSE 0 END), 0) AS total_tunai,
                        COALESCE(SUM(CASE WHEN mp.nama_metode = 'QRIS' THEN t.total_harga ELSE 0 END), 0) AS total_qris,
@@ -69,7 +97,7 @@ class ManagerReportDao extends Model
                 INNER JOIN metode_pembayaran mp ON mp.id = t.metode_pembayaran_id
                 WHERE DATE(t.tanggal_transaksi) BETWEEN :start AND :end AND t.status_pesanan != 'dibatalkan'
                 GROUP BY DATE(t.tanggal_transaksi)
-                ORDER BY tanggal DESC";
+                ORDER BY DATE(t.tanggal_transaksi) DESC";
         return $this->fetchAll($sql, [':start' => $startDate, ':end' => $endDate]);
     }
 

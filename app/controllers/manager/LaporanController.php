@@ -3,9 +3,9 @@ declare(strict_types=1);
 
 class LaporanController extends Controller
 {
-    private ManagerReportService $reportService;
+    private IManagerReportService $reportService;
 
-    public function __construct(?ManagerReportService $reportService = null)
+    public function __construct(?IManagerReportService $reportService = null)
     {
         $this->reportService = $reportService ?? new ManagerReportService();
     }
