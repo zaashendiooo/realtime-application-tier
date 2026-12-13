@@ -1,15 +1,19 @@
 <?php
+
 declare(strict_types=1);
 
-class ManagerMenuDao extends Model
+/**
+ * DAO untuk operasi CRUD master menu pada modul Manager.
+ */
+class ManagerMenuDao extends BaseManagerDao implements IManagerMenuRepository
 {
     public function findAll(?string $kategori = null, ?string $keyword = null): array
     {
         $conditions = [];
         $params = [];
 
-        if ($kategori !== null && trim($kategori) !== '' && !in_array(strtolower(trim($kategori)), ['semua', 'all'], true)) {
-            $kat = trim($kategori);
+        $kat = $this->sanitizeFilter($kategori);
+        if ($kat !== null) {
             if (ctype_digit($kat)) {
                 $conditions[] = 'm.kategori_id = :kat_id';
                 $params[':kat_id'] = (int) $kat;
@@ -19,8 +23,8 @@ class ManagerMenuDao extends Model
             }
         }
 
-        if ($keyword !== null && trim($keyword) !== '') {
-            $like = '%' . trim($keyword) . '%';
+        $like = $this->sanitizeKeyword($keyword);
+        if ($like !== null) {
             $conditions[] = '(m.nama_menu LIKE :kw1 OR m.kode_menu LIKE :kw2 OR k.nama_kategori LIKE :kw3)';
             $params[':kw1'] = $like;
             $params[':kw2'] = $like;
@@ -90,11 +94,12 @@ class ManagerMenuDao extends Model
             ':tersedia' => $data['tersedia'],
             ':deskripsi' => $data['deskripsi'],
         ]);
-        return (int) $this->db->lastInsertId();
+        return $this->getLastInsertIdInt();
     }
 
     public function update(int $id, array $data): bool
     {
+        $this->assertPositiveId($id, 'ID menu');
         $sql = 'UPDATE menus
                 SET kode_menu = :kode, kategori_id = :kat_id, nama_menu = :nama,
                     harga = :harga, harga_large = :harga_large, tersedia = :tersedia, deskripsi = :deskripsi
@@ -120,6 +125,7 @@ class ManagerMenuDao extends Model
 
     public function delete(int $id): bool
     {
+        $this->assertPositiveId($id, 'ID menu');
         $stmt = $this->executeQuery('DELETE FROM menus WHERE id = :id', [':id' => $id]);
         return $stmt->rowCount() === 1;
     }

@@ -1,82 +1,93 @@
 <?php
+
 declare(strict_types=1);
 
-class ManagerUserService
+/**
+ * Service untuk logika bisnis manajemen akun pengguna modul Manager.
+ */
+class ManagerUserService extends BaseManagerService implements IManagerUserService
 {
-    private ManagerUserDao $userDao;
+    private IManagerUserRepository $userRepository;
 
-    public function __construct(?ManagerUserDao $userDao = null)
+    public function __construct(?IManagerUserRepository $userRepository = null, ?callable $notifier = null)
     {
-        $this->userDao = $userDao ?? new ManagerUserDao();
+        parent::__construct($notifier);
+        $this->userRepository = $userRepository ?? new ManagerUserDao();
     }
 
     public function getAll(?string $role = null, ?string $keyword = null): array
     {
-        $rows = $this->userDao->findAll($role, $keyword);
+        $rows = $this->userRepository->findAll($role, $keyword);
         return array_map(fn(array $r): array => $this->mapDto($r), $rows);
     }
 
     public function create(array $payload): array
     {
         $clean = $this->validate($payload, null);
-        $newId = $this->userDao->insert($clean);
-        $created = $this->userDao->findById($newId);
-        RealtimeNotifier::notify('USER_UPDATED', ['action' => 'created', 'userId' => $newId]);
+        $newId = $this->userRepository->insert($clean);
+        $created = $this->userRepository->findById($newId);
+        $this->notifyRealtime('USER_UPDATED', ['action' => 'created', 'userId' => $newId]);
         return $this->mapDto($created ?? []);
     }
 
     public function update(int $id, array $payload): array
     {
-        if ($id <= 0 || $this->userDao->findById($id) === null) {
+        if ($id <= 0) {
             throw new \RuntimeException('Akun pengguna tidak ditemukan.', 404);
         }
+        $this->ensureFound($this->userRepository->findById($id), 'Akun pengguna tidak ditemukan.');
+
         $clean = $this->validate($payload, $id);
-        $this->userDao->update($id, $clean);
-        $updated = $this->userDao->findById($id);
-        RealtimeNotifier::notify('USER_UPDATED', ['action' => 'updated', 'userId' => $id]);
+        $this->userRepository->update($id, $clean);
+        $updated = $this->userRepository->findById($id);
+        $this->notifyRealtime('USER_UPDATED', ['action' => 'updated', 'userId' => $id]);
         return $this->mapDto($updated ?? []);
     }
 
     public function delete(int $id): void
     {
-        if ($id <= 0 || $this->userDao->findById($id) === null) {
+        if ($id <= 0) {
             throw new \RuntimeException('Akun pengguna tidak ditemukan.', 404);
         }
-        if ($this->userDao->hasTransactions($id)) {
+        $this->ensureFound($this->userRepository->findById($id), 'Akun pengguna tidak ditemukan.');
+
+        if ($this->userRepository->hasTransactions($id)) {
             throw new \RuntimeException('Akun tidak dapat dihapus karena memiliki riwayat transaksi kasir.', 409);
         }
-        $this->userDao->delete($id);
-        RealtimeNotifier::notify('USER_UPDATED', ['action' => 'deleted', 'userId' => $id]);
+        $this->userRepository->delete($id);
+        $this->notifyRealtime('USER_UPDATED', ['action' => 'deleted', 'userId' => $id]);
     }
 
     private function validate(array $payload, ?int $excludeId): array
     {
-        $nama = trim((string) ($payload['nama'] ?? $payload['nama_lengkap'] ?? ''));
-        if ($nama === '') {
-            throw new \InvalidArgumentException('Nama lengkap karyawan wajib diisi.', 400);
-        }
+        $nama = $this->requireNonEmptyString($payload, ['nama', 'nama_lengkap'], 'Nama lengkap karyawan wajib diisi.');
         $username = trim((string) ($payload['username'] ?? ''));
         if ($username === '' || strlen($username) < 3) {
             throw new \InvalidArgumentException('Username minimal 3 karakter.', 400);
         }
-        if ($this->userDao->existsUsername($username, $excludeId)) {
+        if ($this->userRepository->existsUsername($username, $excludeId)) {
             throw new \InvalidArgumentException("Username '{$username}' sudah terdaftar.", 409);
         }
+
         $roleName = strtolower(trim((string) ($payload['role'] ?? 'kasir')));
-        $roleId = $this->userDao->findRoleIdByName($roleName);
+        $roleId = $this->userRepository->findRoleIdByName($roleName);
         if ($roleId === null) {
             throw new \InvalidArgumentException("Role '{$roleName}' tidak valid.", 400);
         }
+
         $password = trim((string) ($payload['password'] ?? ''));
         if ($excludeId === null && strlen($password) < 4) {
             throw new \InvalidArgumentException('Password wajib diisi minimal 4 karakter untuk akun baru.', 400);
         }
-        $activeRaw = $payload['active'] ?? $payload['is_active'] ?? true;
-        $isActive = filter_var($activeRaw, FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+
+        $isActive = $this->parseBooleanFlag($payload, ['active', 'is_active'], true);
 
         return [
-            'role_id' => $roleId, 'username' => $username, 'password' => $password,
-            'nama_lengkap' => $nama, 'is_active' => $isActive,
+            'role_id' => $roleId,
+            'username' => $username,
+            'password' => $password,
+            'nama_lengkap' => $nama,
+            'is_active' => $isActive,
         ];
     }
 

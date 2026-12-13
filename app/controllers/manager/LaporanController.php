@@ -1,22 +1,28 @@
 <?php
+
 declare(strict_types=1);
 
-class LaporanController extends Controller
+/**
+ * Controller untuk endpoint laporan penjualan modul Manager.
+ */
+class LaporanController extends BaseManagerController
 {
-    private ManagerReportService $reportService;
+    private IManagerReportService $reportService;
 
-    public function __construct(?ManagerReportService $reportService = null)
+    public function __construct(?IManagerReportService $reportService = null)
     {
         $this->reportService = $reportService ?? new ManagerReportService();
     }
 
     public function index(): void
     {
-        $jenis = isset($_GET['jenis']) ? (string) $_GET['jenis'] : 'transaksi';
-        $start = isset($_GET['start']) ? (string) $_GET['start'] : '2026-01-01';
-        $end = isset($_GET['end']) ? (string) $_GET['end'] : date('Y-m-d');
+        $this->handleAction(function (): void {
+            $jenis = $this->getQueryParam('jenis', 'transaksi') ?? 'transaksi';
+            $start = $this->getQueryParam('start', '2026-01-01');
+            $end = $this->getQueryParam('end', date('Y-m-d'));
 
-        $report = $this->reportService->getReportByType($jenis, $start, $end);
-        $this->success($report, 'Data laporan berhasil dimuat.');
+            $report = $this->reportService->getReportByType($jenis, $start, $end);
+            $this->success($report, 'Data laporan berhasil dimuat.');
+        });
     }
 }

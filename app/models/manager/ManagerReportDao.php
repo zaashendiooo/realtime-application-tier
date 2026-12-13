@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
-class ManagerReportDao extends Model
+/**
+ * DAO untuk ringkasan dashboard dan 4 jenis laporan penjualan pada modul Manager.
+ */
+class ManagerReportDao extends BaseManagerDao implements IManagerDashboardRepository, IManagerReportRepository
 {
     public function getDashboardSummary(): array
     {
@@ -48,6 +51,9 @@ class ManagerReportDao extends Model
 
     public function getLaporanTransaksi(string $startDate, string $endDate): array
     {
+        $start = $this->sanitizeDate($startDate, '2026-01-01');
+        $end = $this->sanitizeDate($endDate, date('Y-m-d'));
+
         $sql = "SELECT t.id, t.kode_transaksi, DATE_FORMAT(t.tanggal_transaksi, '%Y-%m-%d %H:%i:%s') AS tanggal_transaksi,
                        t.nama_pelanggan, u.nama_lengkap AS nama_kasir, mp.nama_metode AS metode_pembayaran,
                        t.total_item, t.total_harga, t.jumlah_bayar, t.kembalian, t.status_pesanan
@@ -56,11 +62,14 @@ class ManagerReportDao extends Model
                 INNER JOIN metode_pembayaran mp ON mp.id = t.metode_pembayaran_id
                 WHERE DATE(t.tanggal_transaksi) BETWEEN :start AND :end
                 ORDER BY t.tanggal_transaksi DESC, t.id DESC";
-        return $this->fetchAll($sql, [':start' => $startDate, ':end' => $endDate]);
+        return $this->fetchAll($sql, [':start' => $start, ':end' => $end]);
     }
 
     public function getLaporanHarian(string $startDate, string $endDate): array
     {
+        $start = $this->sanitizeDate($startDate, '2026-01-01');
+        $end = $this->sanitizeDate($endDate, date('Y-m-d'));
+
         $sql = "SELECT
                 DATE(t.tanggal_transaksi) AS tanggal,
                 COUNT(DISTINCT t.id) AS jumlah_transaksi,
@@ -76,13 +85,16 @@ class ManagerReportDao extends Model
             ORDER BY DATE(t.tanggal_transaksi) DESC";
 
         return $this->fetchAll($sql, [
-            ':start_date' => $startDate,
-            ':end_date'   => $endDate,
+            ':start_date' => $start,
+            ':end_date'   => $end,
         ]);
     }
 
     public function getLaporanMenuTerlaris(string $startDate, string $endDate): array
     {
+        $start = $this->sanitizeDate($startDate, '2026-01-01');
+        $end = $this->sanitizeDate($endDate, date('Y-m-d'));
+
         $sql = "SELECT m.kode_menu, td.nama_menu_snapshot AS nama_menu, k.nama_kategori AS kategori,
                        COALESCE(SUM(td.qty), 0) AS total_qty, COALESCE(AVG(td.harga_satuan), 0) AS harga_rata_rata,
                        COALESCE(SUM(td.subtotal), 0) AS total_pendapatan
@@ -93,11 +105,14 @@ class ManagerReportDao extends Model
                 WHERE DATE(t.tanggal_transaksi) BETWEEN :start AND :end AND t.status_pesanan != 'dibatalkan'
                 GROUP BY m.kode_menu, td.nama_menu_snapshot, k.nama_kategori
                 ORDER BY total_qty DESC, total_pendapatan DESC";
-        return $this->fetchAll($sql, [':start' => $startDate, ':end' => $endDate]);
+        return $this->fetchAll($sql, [':start' => $start, ':end' => $end]);
     }
 
     public function getLaporanKasirMetode(string $startDate, string $endDate): array
     {
+        $start = $this->sanitizeDate($startDate, '2026-01-01');
+        $end = $this->sanitizeDate($endDate, date('Y-m-d'));
+
         $sql = "SELECT u.nama_lengkap AS nama_kasir, u.username, mp.nama_metode AS metode_pembayaran,
                        COUNT(t.id) AS jumlah_transaksi, COALESCE(SUM(t.total_item), 0) AS total_cup_terjual,
                        COALESCE(SUM(t.total_harga), 0) AS total_omzet
@@ -107,6 +122,6 @@ class ManagerReportDao extends Model
                 WHERE DATE(t.tanggal_transaksi) BETWEEN :start AND :end AND t.status_pesanan != 'dibatalkan'
                 GROUP BY u.id, u.nama_lengkap, u.username, mp.id, mp.nama_metode
                 ORDER BY total_omzet DESC";
-        return $this->fetchAll($sql, [':start' => $startDate, ':end' => $endDate]);
+        return $this->fetchAll($sql, [':start' => $start, ':end' => $end]);
     }
 }

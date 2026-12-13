@@ -1,18 +1,24 @@
 <?php
+
 declare(strict_types=1);
 
-class DashboardController extends Controller
+/**
+ * Controller untuk ringkasan dashboard Manager.
+ */
+class DashboardController extends BaseManagerController
 {
-    private ManagerReportService $reportService;
+    private IManagerReportService $reportService;
 
-    public function __construct(?ManagerReportService $reportService = null)
+    public function __construct(?IManagerReportService $reportService = null)
     {
         $this->reportService = $reportService ?? new ManagerReportService();
     }
 
     public function index(): void
     {
-        $data = $this->reportService->getDashboardData();
-        $this->success($data, 'Ringkasan dashboard manager berhasil dimuat.');
+        $this->handleAction(function (): void {
+            $data = $this->reportService->getDashboardData();
+            $this->success($data, 'Ringkasan dashboard manager berhasil dimuat.');
+        });
     }
 }

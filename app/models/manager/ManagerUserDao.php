@@ -1,20 +1,25 @@
 <?php
+
 declare(strict_types=1);
 
-class ManagerUserDao extends Model
+/**
+ * DAO untuk operasi CRUD manajemen akun pengguna pada modul Manager.
+ */
+class ManagerUserDao extends BaseManagerDao implements IManagerUserRepository
 {
     public function findAll(?string $roleFilter = null, ?string $keyword = null): array
     {
         $conditions = [];
         $params = [];
 
-        if ($roleFilter !== null && trim($roleFilter) !== '' && !in_array(strtolower(trim($roleFilter)), ['semua', 'all'], true)) {
+        $role = $this->sanitizeFilter($roleFilter);
+        if ($role !== null) {
             $conditions[] = 'LOWER(r.nama_role) = LOWER(:role)';
-            $params[':role'] = trim($roleFilter);
+            $params[':role'] = $role;
         }
 
-        if ($keyword !== null && trim($keyword) !== '') {
-            $like = '%' . trim($keyword) . '%';
+        $like = $this->sanitizeKeyword($keyword);
+        if ($like !== null) {
             $conditions[] = '(u.nama_lengkap LIKE :kw1 OR u.username LIKE :kw2 OR r.nama_role LIKE :kw3)';
             $params[':kw1'] = $like;
             $params[':kw2'] = $like;
@@ -68,11 +73,12 @@ class ManagerUserDao extends Model
             ':nama' => $data['nama_lengkap'],
             ':active' => $data['is_active'],
         ]);
-        return (int) $this->db->lastInsertId();
+        return $this->getLastInsertIdInt();
     }
 
     public function update(int $id, array $data): bool
     {
+        $this->assertPositiveId($id, 'ID pengguna');
         if (!empty($data['password'])) {
             $sql = 'UPDATE users SET role_id = :role_id, username = :username, password = :password, nama_lengkap = :nama, is_active = :active WHERE id = :id';
             $params = [
@@ -99,6 +105,7 @@ class ManagerUserDao extends Model
 
     public function delete(int $id): bool
     {
+        $this->assertPositiveId($id, 'ID pengguna');
         $stmt = $this->executeQuery('DELETE FROM users WHERE id = :id', [':id' => $id]);
         return $stmt->rowCount() === 1;
     }

@@ -1,18 +1,74 @@
 <?php
+
 declare(strict_types=1);
 
-class ManagerReportService
+/**
+ * Service untuk dashboard ringkasan dan laporan penjualan modul Manager.
+ * Menggunakan Strategy Pattern (ReportStrategyInterface) agar terbuka untuk ekstensi
+ * tanpa memodifikasi kode inti saat menambah jenis laporan baru.
+ */
+class ManagerReportService extends BaseManagerService implements IManagerReportService
 {
-    private ManagerReportDao $reportDao;
+    private IManagerReportRepository $reportRepository;
+    private IManagerDashboardRepository $dashboardRepository;
 
-    public function __construct(?ManagerReportDao $reportDao = null)
+    /**
+     * @var array<int, ReportStrategyInterface>
+     */
+    private array $strategies = [];
+
+    private ReportStrategyInterface $defaultStrategy;
+
+    /**
+     * @param array<int, ReportStrategyInterface>|null $strategies
+     */
+    public function __construct(
+        ?IManagerReportRepository $reportRepository = null,
+        ?IManagerDashboardRepository $dashboardRepository = null,
+        ?array $strategies = null,
+        ?callable $notifier = null
+    ) {
+        parent::__construct($notifier);
+
+        $defaultDao = null;
+        if ($reportRepository === null && $dashboardRepository === null) {
+            $defaultDao = new ManagerReportDao();
+        }
+
+        $this->reportRepository = $reportRepository ?? $defaultDao ?? new ManagerReportDao();
+        if ($dashboardRepository !== null) {
+            $this->dashboardRepository = $dashboardRepository;
+        } elseif ($this->reportRepository instanceof IManagerDashboardRepository) {
+            $this->dashboardRepository = $this->reportRepository;
+        } else {
+            $this->dashboardRepository = $defaultDao ?? new ManagerReportDao();
+        }
+
+        $this->defaultStrategy = new TransaksiReportStrategy($this->reportRepository);
+
+        $initialStrategies = $strategies ?? [
+            new HarianReportStrategy($this->reportRepository),
+            new MenuKategoriReportStrategy($this->reportRepository),
+            new KasirMetodeReportStrategy($this->reportRepository),
+            $this->defaultStrategy,
+        ];
+
+        foreach ($initialStrategies as $strategy) {
+            $this->registerStrategy($strategy);
+        }
+    }
+
+    /**
+     * Mendaftarkan strategi laporan baru secara polimorfik (Open/Closed Principle).
+     */
+    public function registerStrategy(ReportStrategyInterface $strategy): void
     {
-        $this->reportDao = $reportDao ?? new ManagerReportDao();
+        $this->strategies[] = $strategy;
     }
 
     public function getDashboardData(): array
     {
-        $raw = $this->reportDao->getDashboardSummary();
+        $raw = $this->dashboardRepository->getDashboardSummary();
         $sum = $raw['summary'];
 
         $omzetHariIni = (int) round((float) ($sum['omzet_hari_ini'] ?? 0));
@@ -62,38 +118,16 @@ class ManagerReportService
 
     public function getReportByType(string $type, ?string $startDate, ?string $endDate): array
     {
-        $start = ($startDate !== null && trim($startDate) !== '') ? trim($startDate) : '2026-01-01';
-        $end = ($endDate !== null && trim($endDate) !== '') ? trim($endDate) : date('Y-m-d');
+        $start = $this->normalizeDateOrDefault($startDate, '2026-01-01');
+        $end = $this->normalizeDateOrDefault($endDate, date('Y-m-d'));
+        $normalizedType = strtolower(trim($type));
 
-        return match (strtolower(trim($type))) {
-            'harian', 'daily' => [
-                'jenis' => 'LAPORAN_HARIAN',
-                'judul' => 'Laporan Rekapitulasi Omzet Harian',
-                'periode' => "{$start} s/d {$end}",
-                'columns' => ['Tanggal', 'Jml Transaksi', 'Item Terjual', 'Tunai (Rp)', 'QRIS (Rp)', 'Total Omzet (Rp)'],
-                'rows' => $this->reportDao->getLaporanHarian($start, $end),
-            ],
-            'menu', 'produk' => [
-                'jenis' => 'LAPORAN_MENU',
-                'judul' => 'Laporan Penjualan per Menu & Kategori',
-                'periode' => "{$start} s/d {$end}",
-                'columns' => ['Kode Menu', 'Nama Menu', 'Kategori', 'Qty Terjual', 'Harga Satuan (Rp)', 'Total Pendapatan (Rp)'],
-                'rows' => $this->reportDao->getLaporanMenuTerlaris($start, $end),
-            ],
-            'kasir', 'metode' => [
-                'jenis' => 'LAPORAN_KASIR_METODE',
-                'judul' => 'Laporan Performa Kasir & Metode Pembayaran',
-                'periode' => "{$start} s/d {$end}",
-                'columns' => ['Nama Kasir', 'Username', 'Metode Bayar', 'Jml Transaksi', 'Total Cup/Item', 'Total Omzet (Rp)'],
-                'rows' => $this->reportDao->getLaporanKasirMetode($start, $end),
-            ],
-            default => [
-                'jenis' => 'LAPORAN_TRANSAKSI',
-                'judul' => 'Laporan Rincian Transaksi Penjualan',
-                'periode' => "{$start} s/d {$end}",
-                'columns' => ['Kode Transaksi', 'Waktu', 'Pelanggan', 'Kasir', 'Metode', 'Item', 'Total (Rp)', 'Status'],
-                'rows' => $this->reportDao->getLaporanTransaksi($start, $end),
-            ],
-        };
+        foreach ($this->strategies as $strategy) {
+            if ($strategy->supports($normalizedType)) {
+                return $strategy->generate($start, $end);
+            }
+        }
+
+        return $this->defaultStrategy->generate($start, $end);
     }
 }
