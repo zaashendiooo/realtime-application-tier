@@ -3,121 +3,74 @@
 declare(strict_types=1);
 
 /**
- * Base Service abstrak untuk modul Manager.
- * Menyediakan helper validasi input wajib, normalisasi tanggal/boolean, format respons,
- * serta integrasi opsional ke RealtimeNotifier.
+ * Kelas abstrak dasar Service untuk logika bisnis dan pemformatan di Modul Manager.
  */
 abstract class BaseManagerService
 {
-    private ?\Closure $notifier = null;
+    private const SHORT_DAYS_ID = [
+        1 => 'Sen',
+        2 => 'Sel',
+        3 => 'Rab',
+        4 => 'Kam',
+        5 => 'Jum',
+        6 => 'Sab',
+        7 => 'Min',
+    ];
 
-    public function __construct(?callable $notifier = null)
+    private const FULL_DAYS_ID = [
+        1 => 'Senin',
+        2 => 'Selasa',
+        3 => 'Rabu',
+        4 => 'Kamis',
+        5 => 'Jumat',
+        6 => 'Sabtu',
+        7 => 'Minggu',
+    ];
+
+    private const SHORT_MONTHS_ID = [
+        1 => 'Jan',
+        2 => 'Feb',
+        3 => 'Mar',
+        4 => 'Apr',
+        5 => 'Mei',
+        6 => 'Jun',
+        7 => 'Jul',
+        8 => 'Agu',
+        9 => 'Sep',
+        10 => 'Okt',
+        11 => 'Nov',
+        12 => 'Des',
+    ];
+
+    /**
+     * Mengonversi nilai numerik/desimal dari database menjadi integer bulat (Rupiah).
+     */
+    protected function toIntAmount(mixed $value): int
     {
-        if ($notifier !== null) {
-            $this->notifier = \Closure::fromCallable($notifier);
-        }
+        return (int) round((float) ($value ?? 0));
     }
 
     /**
-     * Mengirim event realtime ke WebSocket notifier (atau closure injeksi saat testing).
+     * Mengembalikan nama hari singkat Bahasa Indonesia berdasarkan ISO-8601 (1=Sen .. 7=Min).
      */
-    protected function notifyRealtime(string $event, array $data = []): bool
+    protected function formatIndonesianShortDay(int $isoDayOfWeek): string
     {
-        if ($this->notifier !== null) {
-            return (bool) ($this->notifier)($event, $data);
-        }
-
-        return RealtimeNotifier::notify($event, $data);
+        return self::SHORT_DAYS_ID[$isoDayOfWeek] ?? '';
     }
 
     /**
-     * Mengambil string wajib dari salah satu key payload dan memastikannya tidak kosong.
-     *
-     * @param array<int, string> $keys
+     * Mengembalikan nama hari lengkap Bahasa Indonesia berdasarkan ISO-8601 (1=Senin .. 7=Minggu).
      */
-    protected function requireNonEmptyString(array $payload, array $keys, string $errorMessage): string
+    protected function formatIndonesianFullDay(int $isoDayOfWeek): string
     {
-        foreach ($keys as $key) {
-            if (array_key_exists($key, $payload)) {
-                $value = trim((string) $payload[$key]);
-                if ($value !== '') {
-                    return $value;
-                }
-            }
-        }
-
-        throw new \InvalidArgumentException($errorMessage, 400);
+        return self::FULL_DAYS_ID[$isoDayOfWeek] ?? '';
     }
 
     /**
-     * Mengambil angka float wajib dari salah satu key payload dan memastikannya > 0.
-     *
-     * @param array<int, string> $keys
+     * Mengembalikan nama bulan singkat Bahasa Indonesia berdasarkan nomor bulan (1=Jan .. 12=Des).
      */
-    protected function requirePositiveFloat(array $payload, array $keys, string $errorMessage): float
+    protected function formatIndonesianShortMonth(int $month): string
     {
-        foreach ($keys as $key) {
-            if (array_key_exists($key, $payload)) {
-                $value = (float) $payload[$key];
-                if ($value > 0) {
-                    return $value;
-                }
-            }
-        }
-
-        throw new \InvalidArgumentException($errorMessage, 400);
-    }
-
-    /**
-     * Mengonversi flag boolean dari payload menjadi integer 1 atau 0.
-     *
-     * @param array<int, string> $keys
-     */
-    protected function parseBooleanFlag(array $payload, array $keys, bool $default = true): int
-    {
-        $raw = $default;
-        foreach ($keys as $key) {
-            if (array_key_exists($key, $payload)) {
-                $raw = $payload[$key];
-                break;
-            }
-        }
-
-        return filter_var($raw, FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
-    }
-
-    /**
-     * Menormalisasi string tanggal atau mengembalikan nilai default bila kosong.
-     */
-    protected function normalizeDateOrDefault(?string $date, string $default): string
-    {
-        if ($date !== null && trim($date) !== '') {
-            return trim($date);
-        }
-
-        return $default;
-    }
-
-    /**
-     * Memastikan data hasil query ditemukan, atau melempar RuntimeException 404.
-     */
-    protected function ensureFound(?array $record, string $notFoundMessage): array
-    {
-        if ($record === null) {
-            throw new \RuntimeException($notFoundMessage, 404);
-        }
-
-        return $record;
-    }
-
-    /**
-     * Menyusun format respons standar internal service.
-     */
-    protected function formatServiceResponse(mixed $data, string $message = 'Berhasil', array $meta = []): array
-    {
-        return array_merge([
-            'data' => $data,
-            'message' => $message,
-        ], $meta);
+        return self::SHORT_MONTHS_ID[$month] ?? '';
     }
 }
